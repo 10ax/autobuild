@@ -44,7 +44,7 @@ class Config:
     # Model ids for the metered backend. The governor escalates a "tier" (sonnet/opus),
     # which are Claude's names; these map a tier to a real id per provider.
     opencode_model: str = "opencode-go/deepseek-v4.1-flash"
-    opencode_model_high: str = "opencode-go/deepseek-v4-pro"
+    opencode_model_high: str = "opencode-go/kimi-k3.1-pro"
     # Set by the daemon from the resolved runner. NOT read from the toml: a flag that
     # could be typed by hand is a flag that can disagree with the backend actually used.
     metered: bool = False
