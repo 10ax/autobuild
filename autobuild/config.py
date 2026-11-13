@@ -35,9 +35,10 @@ class Config:
     burst_before_reset_h: float = 24.0
     stack: str = "typescript"
     default_model: str = "sonnet"
-    # Which provider a build runs on. "claude" is the subscription seat (a weekly quota);
-    # "opencode" is a metered provider billed per token. See runner.py.
-    provider: str = "claude"
+    # Which provider a build runs on. "claude" (the subscription seat, a weekly quota)
+    # was removed on 2026-11-13; "opencode" is a metered provider billed per token.
+    # See runner.py.
+    provider: str = "opencode"
     # Metered backends bill per token, so an unattended loop spends real money. Off by
     # default: the daemon refuses to build until this is explicitly turned on.
     allow_metered: bool = False
@@ -58,7 +59,7 @@ class Config:
     # opposite of the build's tier; "opus" pins the strong one.
     reviewer_tier: str = "sonnet"
     reviewer_timeout_min: int = 20
-    telegram_script: str = "~/.claude/notify-telegram.sh"
+    telegram_script: str = "~/.local/bin/notify-telegram.sh"
     notify_on: list[str] = field(
         default_factory=lambda: ["done", "needs-review", "paused", "crash"]
     )
@@ -92,12 +93,12 @@ def load_config(path: Path, root: Path | None = None) -> Config:
         burst_before_reset_h=float(pace.get("burst_before_reset_h", 24.0)),
         stack=build.get("stack", "typescript"),
         default_model=build.get("default_model", "sonnet"),
-        provider=str(runner_section.get("provider", "claude")),
+        provider=str(runner_section.get("provider", "opencode")),
         allow_metered=bool(safety.get("allow_metered", False)),
         reviewer_enabled=bool(reviewer.get("enabled", False)),
         reviewer_tier=str(reviewer.get("tier", "sonnet")).lower(),
         reviewer_timeout_min=int(reviewer.get("timeout_min", 20)),
-        telegram_script=notify.get("telegram_script", "~/.claude/notify-telegram.sh"),
+        telegram_script=notify.get("telegram_script", "~/.local/bin/notify-telegram.sh"),
         notify_on=list(notify.get("notify_on", ["done", "needs-review", "paused", "crash"])),
     )
     if cfg.max_concurrency < 1:

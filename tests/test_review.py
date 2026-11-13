@@ -131,7 +131,7 @@ class TestDaemonGate(unittest.TestCase):
 
     def test_a_green_build_is_held_back_by_a_revise(self):
         root = _root()
-        res, notes = self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False,
+        res, notes = self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False, allow_metered=True,
                                             reviewer_enabled=True),
                                builder=lambda *a, **k: BuildResult(
                                    is_error=False, cost_usd=0.5,
@@ -146,7 +146,7 @@ class TestDaemonGate(unittest.TestCase):
 
     def test_an_accept_is_what_makes_it_done(self):
         root = _root()
-        res, notes = self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False,
+        res, notes = self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False, allow_metered=True,
                                             reviewer_enabled=True),
                                builder=lambda *a, **k: BuildResult(
                                    is_error=False, cost_usd=0.5,
@@ -158,7 +158,7 @@ class TestDaemonGate(unittest.TestCase):
 
     def test_a_silent_checker_does_not_promote(self):
         root = _root()
-        self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False,
+        self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False, allow_metered=True,
                                reviewer_enabled=True),
                   builder=lambda *a, **k: BuildResult(is_error=False, cost_usd=0.5,
                                                       raw={"output": "looks good"}))
@@ -174,7 +174,7 @@ class TestDaemonGate(unittest.TestCase):
             return BuildResult(is_error=False, cost_usd=0.5)
 
         notes = []
-        run_once(Config(root=root, max_concurrency=1, weekly_guard_enabled=False,
+        run_once(Config(root=root, max_concurrency=1, weekly_guard_enabled=False, allow_metered=True,
                  reviewer_enabled=True), NIGHT,
                  GovernorState(), root / "state", builder=builder,
                  verifier=lambda *a, **k: False,

@@ -23,7 +23,7 @@ def metered_guard(cfg: Config, metered: bool | None = None, allow_metered: bool 
     passes a stale `cfg.metered` is the failure mode this guards against, so it is not the
     default.
     """
-    provider = provider or getattr(cfg, "provider", "claude")
+    provider = provider or getattr(cfg, "provider", "opencode")
     if metered is None:
         from autobuild.runner import build_runner
         metered = build_runner(provider, cfg).metered

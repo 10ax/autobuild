@@ -46,9 +46,11 @@ from autobuild.safety import metered_guard
 from autobuild.spec import validate_spec
 from autobuild.usage import read_signal, write_oracle
 
-# Shared live-signal files. The statusline (any interactive session) writes the snapshot;
-# the standalone oracle timer AND this daemon's own builds write the oracle. Freshest wins.
-_CLAUDE_DIR = Path.home() / ".claude"
+# Shared live-signal files, once written by the interactive statusline (snapshot) and the
+# standalone oracle timer / this daemon's builds (oracle). The seat-era writers are all
+# retired; the paths are inert defaults kept for the weekly-quota maths, which the metered
+# path skips anyway.
+_USAGE_DIR = Path.home() / ".config" / "autobuild"
 
 # Lanes that work on a repo which already exists: the daemon prepares a throwaway worktree,
 # the agent writes only inside it, and the daemon owns every git write.
@@ -68,16 +70,14 @@ def _commit_message(item, plan, wip: bool = False) -> str:
     head = "docs(autodoc) WIP:" if wip else "docs(autodoc):"
     return (f"{head} README, CLAUDE.md, working guide and code map\n\n"
             f"Written by autobuild's autodoc lane from {item.path.name}, "
-            f"on top of {plan.base_sha[:8]}.\n\n"
-            "Co-Authored-By: Claude <noreply@anthropic.com>")
+            f"on top of {plan.base_sha[:8]}.")
 
 
 def _quality_commit_message(item, plan, wip: bool = False) -> str:
     head = "chore(quality) WIP:" if wip else "chore(quality):"
     return (f"{head} tests, CI, docs and skills\n\n"
             f"Written by autobuild's quality lane from {item.path.name}, "
-            f"on top of {plan.base_sha[:8]}.\n\n"
-            "Co-Authored-By: Claude <noreply@anthropic.com>")
+            f"on top of {plan.base_sha[:8]}.")
 
 
 def _implement_commit_message(item, plan, wip: bool = False) -> str:
@@ -85,8 +85,7 @@ def _implement_commit_message(item, plan, wip: bool = False) -> str:
     title = str(item.meta.get("title") or item.meta.get("slug", "")).strip()
     return (f"{head} {title}\n\n"
             f"Carried out by autobuild's implement lane from {item.path.name}, following "
-            f"{item.meta.get('plan', '(plan unset)')}, on top of {plan.base_sha[:8]}.\n\n"
-            "Co-Authored-By: Claude <noreply@anthropic.com>")
+            f"{item.meta.get('plan', '(plan unset)')}, on top of {plan.base_sha[:8]}.")
 
 
 def _contract(item) -> dict:
@@ -192,8 +191,8 @@ def run_once(cfg: Config, now: datetime, state: GovernorState, state_dir: Path,
     lock_path = state_dir / "current.lock"
     ledger_path = state_dir / "ledger.jsonl"
     gov_path = state_dir / "governor.json"
-    oracle_path = Path(oracle_path) if oracle_path else _CLAUDE_DIR / "usage-oracle.json"
-    snapshot_path = Path(snapshot_path) if snapshot_path else _CLAUDE_DIR / "usage-snapshot.json"
+    oracle_path = Path(oracle_path) if oracle_path else _USAGE_DIR / "usage-oracle.json"
+    snapshot_path = Path(snapshot_path) if snapshot_path else _USAGE_DIR / "usage-snapshot.json"
 
     # Manual pause: the web console drops a state/pause flag. Honor it even inside an active
     # window — nothing builds until the flag is removed. Distinct from a governor/rate-limit

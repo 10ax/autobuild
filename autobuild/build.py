@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 import os
-import re
 import subprocess
 import time
 from pathlib import Path
@@ -11,65 +9,6 @@ from autobuild.config import Config
 from autobuild.governor import Pace
 from autobuild.result import BuildResult
 from autobuild.runner import build_runner
-
-_RESET = re.compile(r'(?:reset_at|resetsAt|"reset")\D{0,4}(\d{10})')
-_RL_MARKERS = ("rate limit", "rate_limit", "usage limit", "429", "exceeded your")
-# For the structured api_error_status subtree, match descriptive phrases only — never a
-# bare "429" substring, which would false-positive on ids/tokens that merely contain it
-# (a false positive there costs a needless multi-hour pause). Exact "429" status is caught
-# numerically below. "429" stays in _RL_MARKERS for the error-gated whole-object fallback.
-_RL_TEXT = ("rate limit", "rate_limit", "usage limit", "exceeded your")
-_RESET_KEYS = ("reset_at", "resets_at", "resetAt", "resetsAt", "reset")
-_MSG_FIELDS = ("result", "error", "subtype", "stop_reason", "terminal_reason")
-_STATUS_KEYS = ("status", "code", "status_code", "statusCode", "http_status", "httpStatus")
-
-
-def _looks_rate_limited(val) -> bool:
-    """Whether `api_error_status` (shape unconfirmed) indicates a rate/usage limit.
-
-    Applied ONLY to the small, error-specific api_error_status subtree — never the
-    whole result — so a build whose *content* mentions "rate limit" is not misread.
-    """
-    if val is None or isinstance(val, bool):
-        return False
-    if isinstance(val, (int, float)):
-        return int(val) == 429
-    if isinstance(val, str):
-        low = val.lower()
-        return val.strip() == "429" or any(m in low for m in _RL_TEXT)
-    if isinstance(val, dict):
-        for k in _STATUS_KEYS:
-            v = val.get(k)
-            if isinstance(v, (int, float)) and not isinstance(v, bool) and int(v) == 429:
-                return True
-            if isinstance(v, str) and v.strip() == "429":
-                return True
-        return any(_looks_rate_limited(v) for v in val.values())
-    if isinstance(val, (list, tuple)):
-        return any(_looks_rate_limited(v) for v in val)
-    return False
-
-
-def _extract_reset(val) -> float | None:
-    """Pull a 10-digit epoch reset time out of a structured api_error_status subtree."""
-    if isinstance(val, dict):
-        for k in _RESET_KEYS:
-            v = val.get(k)
-            if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 1_000_000_000:
-                return float(v)
-            if isinstance(v, str) and v.strip().isdigit() and len(v.strip()) >= 10:
-                return float(v.strip())
-        for v in val.values():
-            r = _extract_reset(v)
-            if r is not None:
-                return r
-    elif isinstance(val, (list, tuple)):
-        for v in val:
-            r = _extract_reset(v)
-            if r is not None:
-                return r
-    return None
-
 
 # The worktree lanes' prompts. `prompts/<lane>.md` is the source of truth when present; these
 # constants keep a lane working (and unit-testable) if the file is missing.
@@ -127,91 +66,10 @@ def _build_prompt(brief_path: Path, repo_root: Path, cfg: Config, mode: str = "b
 
 def build_argv(brief_path: Path, repo_root: Path, model: str, cfg: Config,
                mode: str = "build", work_dir: Path | None = None) -> list[str]:
-    """Kept for the seat path and its existing tests; the provider seam is runner.py."""
+    """Build the agent argv through the provider seam in runner.py."""
     prompt = _build_prompt(brief_path, repo_root, cfg, mode=mode, work_dir=work_dir)
-    return build_runner(getattr(cfg, "provider", "claude"), cfg).argv(
+    return build_runner(getattr(cfg, "provider", "opencode"), cfg).argv(
         prompt, str(repo_root), model, work_dir=str(work_dir) if work_dir else None)
-
-
-def _iter_json(stdout: str):
-    """Yield JSON objects from build stdout: a batch object (compact or pretty) as one, or
-    stream-json as one object per line."""
-    s = stdout.strip()
-    if not s:
-        return
-    try:
-        yield json.loads(s)     # batch --output-format json (single object)
-        return
-    except json.JSONDecodeError:
-        pass
-    for line in s.splitlines():  # stream-json: one event per line
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            yield json.loads(line)
-        except json.JSONDecodeError:
-            continue
-
-
-def parse_result(stdout: str) -> BuildResult:
-    events = [e for e in _iter_json(stdout) if isinstance(e, dict)]
-    if not events:
-        return BuildResult(is_error=True, cost_usd=0.0, raw={})
-
-    # The final result: an explicit stream `result` event, else (batch) the object carrying
-    # the result fields.
-    obj = next((e for e in events if e.get("type") == "result"), None)
-    if obj is None:
-        obj = next((e for e in reversed(events)
-                    if "total_cost_usd" in e or "is_error" in e), {})
-
-    # Real-time limit status from any stream `rate_limit_event` (prefer the five_hour window).
-    rate_status = None
-    rate_reset_at = None
-    for e in events:
-        if e.get("type") == "rate_limit_event":
-            info = e.get("rate_limit_info") or {}
-            typ = info.get("rateLimitType")
-            if rate_status is None or typ == "five_hour":
-                if info.get("status") is not None:
-                    rate_status = info.get("status")
-                rt = info.get("resetsAt")
-                if isinstance(rt, (int, float)) and not isinstance(rt, bool):
-                    rate_reset_at = float(rt)
-
-    is_error = bool(obj.get("is_error", False))
-    api_error_status = obj.get("api_error_status")
-
-    # Primary signals: a rejected rate_limit_event, or the structured api_error_status field.
-    rate_limited = (rate_status == "rejected") or _looks_rate_limited(api_error_status)
-    # Fallback for older/unknown shapes: scan only the human MESSAGE fields (never ids or
-    # the whole object), and only on an errored run — so neither a benign id containing
-    # "429" nor a *successful* build whose content mentions "rate limit" is misread.
-    if not rate_limited and is_error:
-        msg = " ".join(str(obj.get(k, "")) for k in _MSG_FIELDS).lower()
-        rate_limited = any(m in msg for m in _RL_MARKERS)
-
-    # Reset time: prefer the structured rate_limit_event, then api_error_status, then a regex.
-    reset_at = rate_reset_at
-    if reset_at is None:
-        reset_at = _extract_reset(api_error_status)
-    if reset_at is None:
-        m = _RESET.search(json.dumps(obj))
-        reset_at = float(m.group(1)) if m else None
-
-    return BuildResult(
-        is_error=is_error,
-        cost_usd=float(obj.get("total_cost_usd", 0.0) or 0.0),
-        usage=obj.get("usage", {}) or {},
-        session_id=obj.get("session_id"),
-        rate_limited=rate_limited,
-        reset_at=reset_at,
-        api_error_status=api_error_status,
-        rate_status=rate_status,
-        rate_reset_at=rate_reset_at,
-        raw=obj,
-    )
 
 
 def run_build(brief_path: Path, repo_root: Path, model: str, pace: Pace,
@@ -222,7 +80,7 @@ def run_build(brief_path: Path, repo_root: Path, model: str, pace: Pace,
     # the backend (seat vs metered). Keeping them separate means every existing test that
     # fakes the process call keeps working, and the backend stays swappable.
     if provider_runner is None:
-        provider_runner = build_runner(getattr(cfg, "provider", "claude"), cfg)
+        provider_runner = build_runner(getattr(cfg, "provider", "opencode"), cfg)
     prompt = _build_prompt(brief_path, repo_root, cfg, mode=mode, work_dir=work_dir)
     argv = provider_runner.argv(prompt, str(repo_root), model,
                                 work_dir=str(work_dir) if work_dir else None)

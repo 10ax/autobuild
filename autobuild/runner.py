@@ -21,7 +21,6 @@ import subprocess
 from autobuild.config import Config
 from autobuild.result import BuildResult
 
-SEAT = ("claude",)
 METERED = ("opencode",)
 
 
@@ -66,34 +65,6 @@ class Runner:
         if shutil.which(exe) is None:
             return f"{exe} not found in PATH"
         return None
-
-
-class ClaudeSeatRunner(Runner):
-    """Claude Code on the subscription seat — the original, unchanged behaviour."""
-
-    name = "claude"
-    metered = False
-
-    def argv(self, prompt, repo_root, model, work_dir=None) -> list[str]:
-        # stream-json (+ --verbose, required for it in print mode) so each build also emits the
-        # `rate_limit_event` carrying the real limit status + exact resetsAt. The final `result`
-        # event still carries everything the batch json result did.
-        #
-        # --add-dir is the whole filesystem scope of a bypassPermissions build: the autobuild
-        # root (playbooks, CLAUDE.md) plus the lane's worktree. `repo_root` is named in the
-        # prompt but deliberately NOT granted — a worktree lane works in its worktree, and the
-        # user's checkout must stay out of reach.
-        argv = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
-                "--permission-mode", "bypassPermissions", "--add-dir", str(self.cfg.root)]
-        if work_dir is not None:
-            argv += ["--add-dir", str(work_dir)]
-        return argv + ["--model", model]
-
-    def parse(self, stdout: str) -> BuildResult:
-        # Imported here, not at module scope: build.py imports build_runner() from this
-        # module, so a top-level import of its parser would be circular.
-        from autobuild.build import parse_result
-        return parse_result(stdout)
 
 
 class OpenCodeRunner(Runner):
@@ -184,7 +155,7 @@ class OpenCodeRunner(Runner):
         return data if isinstance(data, dict) else None
 
 
-_BY_NAME = {"claude": ClaudeSeatRunner, "opencode": OpenCodeRunner}
+_BY_NAME = {"opencode": OpenCodeRunner}
 
 
 def build_runner(provider: str, cfg: Config) -> Runner:

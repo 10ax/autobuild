@@ -199,7 +199,7 @@ def _sig(root):
 
 
 def _C(root, **kw):
-    return Config(root=root, **{"weekly_guard_enabled": False, **kw})
+    return Config(root=root, **{"weekly_guard_enabled": False, "allow_metered": True, **kw})
 
 
 def _run(*a, **kw):

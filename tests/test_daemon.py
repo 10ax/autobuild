@@ -37,12 +37,14 @@ def _root():
     return d
 
 
-def _sig(root):  # hermetic signal paths (default to real ~/.claude, so pin them in tests)
+def _sig(root):  # hermetic signal paths (the defaults live in ~/.config/autobuild, so pin them in tests)
     return {"oracle_path": root / "state" / "usage-oracle.json",
             "snapshot_path": root / "state" / "usage-snapshot.json"}
 
 def _C(root, **kw):  # Config with the weekly guard OFF (build/pace-flow tests aren't about it)
-    return Config(root=root, **{"weekly_guard_enabled": False, **kw})
+    # allow_metered mirrors the live host: the default provider is metered opencode, and
+    # these tests exercise the flow behind the guard, not the guard itself.
+    return Config(root=root, **{"weekly_guard_enabled": False, "allow_metered": True, **kw})
 
 
 def _run(*a, **kw):
@@ -80,7 +82,7 @@ class TestMeteredDaemon(unittest.TestCase):
 
     def test_metered_refuses_to_build_without_the_opt_in(self):
         root = _root()
-        res = _run(_C(root, metered=True, provider="opencode"), NIGHT, GovernorState(),
+        res = _run(_C(root, metered=True, provider="opencode", allow_metered=False), NIGHT, GovernorState(),
                    root / "state",
                    builder=lambda *a, **k: BuildResult(is_error=False, cost_usd=9.0),
                    verifier=lambda *a, **k: True, **_sig(root))
@@ -93,7 +95,7 @@ class TestMeteredDaemon(unittest.TestCase):
         """provider alone is enough to refuse: a caller that forgets to stamp cfg.metered
         must not be able to slip an unattended metered run past the guard."""
         root = _root()
-        res = _run(_C(root, provider="opencode"), NIGHT, GovernorState(), root / "state",
+        res = _run(_C(root, provider="opencode", allow_metered=False), NIGHT, GovernorState(), root / "state",
                    builder=lambda *a, **k: BuildResult(is_error=False, cost_usd=9.0),
                    verifier=lambda *a, **k: True, **_sig(root))
         self.assertEqual(res["action"], "blocked")
@@ -276,7 +278,7 @@ class TestMeteredDaemon(unittest.TestCase):
              "written_at": NIGHT.timestamp() - 30}))
         built = []
         res = _run(
-            Config(root=root, max_concurrency=1), NIGHT, GovernorState(), root / "state",
+            Config(root=root, max_concurrency=1, allow_metered=True), NIGHT, GovernorState(), root / "state",
             builder=lambda *a, **k: built.append(1) or BuildResult(is_error=False, cost_usd=0.1),
             verifier=lambda *a, **k: True, **sig,
         )
@@ -286,7 +288,7 @@ class TestMeteredDaemon(unittest.TestCase):
     def test_weekly_guard_fail_closed_without_7d(self):
         root = _root(); built = []
         res = _run(
-            Config(root=root, max_concurrency=1), NIGHT, GovernorState(), root / "state",
+            Config(root=root, max_concurrency=1, allow_metered=True), NIGHT, GovernorState(), root / "state",
             builder=lambda *a, **k: built.append(1) or BuildResult(is_error=False, cost_usd=0.1),
             verifier=lambda *a, **k: True, **_sig(root),   # no signal files → no live 7d
         )
@@ -299,7 +301,7 @@ class TestMeteredDaemon(unittest.TestCase):
             {"five_hour": {"used_percentage": 5.0}, "seven_day": {"used_percentage": 20.0},
              "written_at": NIGHT.timestamp() - 30}))
         res = _run(
-            Config(root=root, max_concurrency=1), NIGHT, GovernorState(), root / "state",
+            Config(root=root, max_concurrency=1, allow_metered=True), NIGHT, GovernorState(), root / "state",
             builder=lambda *a, **k: BuildResult(is_error=False, cost_usd=0.1),
             verifier=lambda *a, **k: True, **sig,
         )

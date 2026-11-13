@@ -11,9 +11,6 @@ from pathlib import Path
 
 from autobuild.config import Config
 from autobuild.runner import (
-    METERED,
-    SEAT,
-    ClaudeSeatRunner,
     OpenCodeRunner,
     build_runner,
 )
@@ -28,9 +25,6 @@ def cfg(**kw) -> Config:
 class TestMeteredClassification(unittest.TestCase):
     """Which backends are billed per token decides whether the weekly guard means anything."""
 
-    def test_seat_is_not_metered(self):
-        self.assertFalse(build_runner("claude", cfg()).metered)
-
     def test_opencode_is_metered(self):
         self.assertTrue(build_runner("opencode", cfg()).metered)
 
@@ -38,57 +32,10 @@ class TestMeteredClassification(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_runner("something-else", cfg())
 
-    def test_classification_constants(self):
-        self.assertIn("claude", SEAT)
-        self.assertIn("opencode", METERED)
-
-
-class TestClaudeSeatRunner(unittest.TestCase):
-    """The seat runner must keep emitting exactly what the daemon consumes today."""
-
-    def test_argv_shape(self):
-        r = ClaudeSeatRunner(cfg())
-        argv = r.argv("PROMPT", "/repo", "sonnet", work_dir="/wt")
-        self.assertEqual(argv[0], "claude")
-        self.assertIn("--output-format", argv)
-        self.assertIn("stream-json", argv)
-        self.assertIn("--permission-mode", argv)
-        self.assertIn("bypassPermissions", argv)
-        self.assertEqual(argv[argv.index("--model") + 1], "sonnet")
-
-    def test_scopes_add_dir_to_the_autobuild_root_not_the_target_repo(self):
-        """--add-dir IS the filesystem scope of a bypassPermissions build. It grants the
-        autobuild root (playbooks) plus the worktree; the target repo dir is named in the
-        prompt but deliberately not granted, so the user's checkout stays out of reach."""
-        from pathlib import Path
-        argv = ClaudeSeatRunner(cfg(root=Path("/autobuild"))).argv("P", "/repo", "sonnet",
-                                                                   work_dir="/wt")
-        dirs = [argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"]
-        self.assertEqual(dirs, ["/autobuild", "/wt"])
-        self.assertNotIn("/repo", dirs)
-
-    def test_no_work_dir_grants_only_the_root(self):
-        from pathlib import Path
-        argv = ClaudeSeatRunner(cfg(root=Path("/autobuild"))).argv("P", "/repo", "sonnet")
-        dirs = [argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"]
-        self.assertEqual(dirs, ["/autobuild"])
-
-    def test_parses_stream_json_result(self):
-        stdout = json.dumps({"type": "result", "is_error": False, "total_cost_usd": 1.25,
-                             "session_id": "s1"})
-        res = ClaudeSeatRunner(cfg()).parse(stdout)
-        self.assertFalse(res.is_error)
-        self.assertEqual(res.cost_usd, 1.25)
-        self.assertEqual(res.session_id, "s1")
-
-    def test_parses_rate_limit_event(self):
-        lines = [json.dumps({"type": "rate_limit_event", "rate_limit_info": {
-            "rateLimitType": "five_hour", "status": "rejected", "resetsAt": 1790000000}}),
-            json.dumps({"type": "result", "is_error": True})]
-        res = ClaudeSeatRunner(cfg()).parse("\n".join(lines))
-        self.assertTrue(res.rate_limited)
-        self.assertEqual(res.rate_status, "rejected")
-        self.assertEqual(res.rate_reset_at, 1790000000.0)
+    def test_retired_seat_provider_is_rejected(self):
+        """'claude' was removed 2026-11-13 — it must read as unknown, not as a fallback."""
+        with self.assertRaises(ValueError):
+            build_runner("claude", cfg())
 
 
 class TestOpenCodeRunner(unittest.TestCase):
@@ -223,25 +170,20 @@ class TestMeteredCostReadback(unittest.TestCase):
         res = self._run(R())          # must not raise
         self.assertTrue(res.is_error)
 
-    def test_seat_never_consults_the_readback(self):
-        """The seat prints its own cost; the read-back must not run for it."""
+    def test_non_metered_runner_never_consults_the_readback(self):
+        """A backend that prints its own cost must not have the read-back run for it."""
         class R(FakeMeteredRunner):
             metered = False
             def session_usage(self, sid):
-                raise AssertionError("seat must not read back usage")
+                raise AssertionError("non-metered runner must not read back usage")
         res = self._run(R())
         self.assertFalse(res.is_error)
 
 
 class TestModelMapping(unittest.TestCase):
-    """The governor escalates between 'sonnet' and 'opus' — Claude's names. A metered
+    """The governor escalates between 'sonnet' and 'opus' — Claude's tier names. A metered
     backend has its own, so a tier has to be resolved to a real model id per provider or
     the run is handed a model that does not exist."""
-
-    def test_seat_passes_tiers_through(self):
-        r = build_runner("claude", cfg())
-        self.assertEqual(r.resolve_model("sonnet"), "sonnet")
-        self.assertEqual(r.resolve_model("opus"), "opus")
 
     def test_opencode_maps_both_tiers(self):
         c = cfg(opencode_model="opencode-go/deepseek-v4.1-flash",

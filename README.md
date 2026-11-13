@@ -115,14 +115,14 @@ Edit `config/runner.toml` — quiet hours, `max_concurrency`, `opus_escalation`,
 and the optional weekly reserve (`weekly_reserve_enabled` + `weekly_target_usd`).
 
 ## Which backend builds run on
-`[runner] provider` picks it:
+`[runner] provider` picks it. Only one exists now:
 
-- `claude` (the code default) — Claude Code on the subscription seat. A weekly quota, so the
-  pace guard rations it; `sonnet`/`opus` are its own model names.
 - `opencode` — OpenCode against a metered provider, billed per token. There is no weekly
   quota, so the weekly ceiling / daily cap / burst are skipped and the learned cost
   ceiling is the budget. The governor's tiers map to real ids via `opencode_model` /
   `opencode_model_high`, since `sonnet`/`opus` mean nothing there.
+- `claude` — the Claude Code subscription seat. Removed on 2026-11-13 together with its
+  runner, its metering units and the `Co-Authored-By: Claude` trailers.
 
 **This host runs `provider = "opencode"` with `allow_metered = true`** (switched 2026-10-14):
 the Claude seat is gone, so the metered backend is the only path here. The containment
@@ -134,11 +134,11 @@ provider. Unattended overnight builds against a per-token provider are a bill no
 watching, so the daemon starts, reports healthy, and refuses work until you opt in
 explicitly. Two things to know before you do:
 
-- **Containment is weaker on that path.** A seat build is scoped by
+- **Containment is weaker on that path.** The retired seat scoped a build with
   `--permission-mode bypassPermissions --add-dir ~/autobuild --add-dir <worktree>` — two
   paths. `opencode run --auto` auto-approves permissions and has no equivalent scoping
-  flag, so it can reach anything the user can. Until builds run inside a real boundary
-  (the deferred user-namespace/Docker isolation), prefer `claude`.
+  flag, so it can reach anything the user can, until builds run inside a real boundary
+  (the deferred user-namespace/Docker isolation).
 - **`opencode` must be on the unit's `PATH`.** It lives in `~/.local/share/pnpm/bin`,
   which `deploy/autobuild.service` sets. The daemon exits 1 with
   `opencode not found in PATH` rather than failing every build.
@@ -148,10 +148,11 @@ rate-limit oracle and the usage feed exist to meter the seat's weekly quota, so 
 provider gets neither, and switching providers retires them.
 
 ## Operator notes
-- **Containment.** On the seat, `--permission-mode bypassPermissions --add-dir
-  ~/autobuild` only *scopes* which directory `claude` may touch — it is not a sandbox.
-  `opencode run --auto` has no equivalent flag, so on the metered backend the only
-  boundary is the systemd sandbox in `deploy/autobuild.service` (`ProtectSystem=strict`,
+- **Containment.** The retired seat scoped builds with `--permission-mode
+  bypassPermissions --add-dir ~/autobuild` — which only *scoped* which directory
+  `claude` could touch, not sandboxed it. `opencode run --auto` has no equivalent flag,
+  so the only boundary on the metered backend is the systemd sandbox in
+  `deploy/autobuild.service` (`ProtectSystem=strict`,
   `NoNewPrivileges=yes`, `PrivateTmp=yes`, etc.) — that is why metered mode sits behind
   `allow_metered`. `ReadWritePaths` lists `%h/autobuild`, `%h/.local/share/opencode`
   (the metered backend's session/auth DB), and the caches and config dirs. Every entry is

@@ -21,8 +21,9 @@ def cfg(**kw) -> Config:
 
 
 class TestMeteredGuard(unittest.TestCase):
-    def test_seat_is_always_allowed(self):
-        """The seat has a weekly quota, not a bill — nothing to protect."""
+    def test_non_metered_backend_is_always_allowed(self):
+        """A backend with a quota, not a bill — nothing to protect. (None exists today;
+        the branch is kept for a future seat-like provider.)"""
         self.assertIsNone(metered_guard(cfg(), metered=False, allow_metered=False))
 
     def test_guard_derives_metered_from_the_provider_when_not_given(self):
@@ -32,8 +33,11 @@ class TestMeteredGuard(unittest.TestCase):
         self.assertIsNotNone(reason)
         self.assertIn("opencode", reason)
 
-    def test_derived_guard_still_allows_the_seat(self):
-        self.assertIsNone(metered_guard(cfg(provider="claude")))
+    def test_retired_seat_provider_is_an_unknown_provider(self):
+        """'claude' was removed 2026-11-13 — the guard must not silently treat it as
+        a non-metered backend."""
+        with self.assertRaises(ValueError):
+            metered_guard(cfg(provider="claude"))
 
     def test_metered_is_refused_by_default(self):
         reason = metered_guard(cfg(), metered=True, allow_metered=False)
@@ -52,9 +56,9 @@ class TestMeteredGuard(unittest.TestCase):
 class TestConfigDefaults(unittest.TestCase):
     """The safe value has to be the one you get without thinking about it."""
 
-    def test_default_provider_is_the_seat(self):
+    def test_default_provider_is_opencode(self):
         c = load_config(self._toml(""))
-        self.assertEqual(c.provider, "claude")
+        self.assertEqual(c.provider, "opencode")
         self.assertFalse(c.allow_metered)
 
     def test_runner_section_is_read(self):

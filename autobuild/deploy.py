@@ -19,11 +19,14 @@ COMMON_UNITS = ("autobuild.service", "autobuild-web.service")
 # Nothing reads either on a metered provider.
 _SEAT_UNITS = ("usage-feed.service", "ratelimit-oracle.service", "ratelimit-oracle.timer")
 
-_PROVIDERS = {"claude", "opencode"}
+_PROVIDERS = {"opencode"}
 
 
 def seat_units() -> tuple[str, ...]:
-    """The units that only exist to meter the subscription."""
+    """The units that only existed to meter the retired Claude subscription seat.
+
+    Kept so `install.sh` can retire them on hosts that once ran the seat.
+    """
     return _SEAT_UNITS
 
 
@@ -32,8 +35,6 @@ def units_for_provider(provider: str) -> tuple[str, ...]:
     if provider not in _PROVIDERS:
         raise ValueError(f"unknown provider {provider!r}; expected one of "
                          f"{', '.join(sorted(_PROVIDERS))}")
-    if provider == "claude":
-        return COMMON_UNITS + _SEAT_UNITS
     return COMMON_UNITS
 
 
