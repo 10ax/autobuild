@@ -28,6 +28,14 @@ ProtectSystem=strict
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 PrivateTmp=yes
+# The Docker socket is the one remaining path from an unattended agent to host
+# root: the daemon performs the mount as root, outside this unit's namespace, so
+# ProtectSystem=strict does not apply to it. Verified before this line existed:
+# from a scope with these exact properties, `docker run -v /:/host:ro` listed
+# the real host root. Hiding the socket from the unit closes it. Nothing in the
+# runner uses Docker (no sudo/systemctl/docker anywhere in autobuild/*.py), and
+# homelab-ctl is the deliberate, allowlisted way to act on a stack.
+InaccessiblePaths=/run/docker.sock /var/run/docker.sock
 # Writable paths under ProtectSystem=strict. The metered (opencode) backend keeps its
 # session/auth DB in ~/.local/share/opencode, so that has to be writable; the Claude-specific
 # ~/.claude and ~/.claude.json are gone (a ReadWritePaths entry naming a nonexistent path is a

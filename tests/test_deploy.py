@@ -35,6 +35,20 @@ class TestDeployUnits(unittest.TestCase):
         with self.assertRaises(ValueError):
             units_for_provider("claude")
 
+    def test_units_hide_the_docker_socket(self):
+        """An unattended agent must not be able to reach the Docker socket.
+
+        The daemon performs the mount as root, outside the unit's mount
+        namespace, so ProtectSystem=strict does not apply to it. Measured on
+        atlas on 2026-11-13: from a scope with these same properties,
+        `docker run -v /:/host:ro` listed the real host root. Without
+        InaccessiblePaths the runner has host root with no password at all.
+        """
+        for u in ALWAYS:
+            text = unit_files(u).read_text()
+            self.assertIn("InaccessiblePaths=/run/docker.sock", text,
+                          f"{u} can still reach the Docker socket")
+
 
 if __name__ == "__main__":
     unittest.main()

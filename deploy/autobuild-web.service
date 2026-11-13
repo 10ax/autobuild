@@ -25,6 +25,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectKernelTunables=yes
 PrivateTmp=yes
+# Same reason as the runner unit: the Docker socket would hand an unattended
+# agent host root. The console reads state and never talks to Docker.
+InaccessiblePaths=/run/docker.sock /var/run/docker.sock
 ReadWritePaths=%h/autobuild
 
 [Install]
