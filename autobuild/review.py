@@ -22,7 +22,7 @@ from autobuild.result import BuildResult
 
 _ACCEPT = {"accept", "accepted", "approve", "approved", "pass", "passed"}
 _REVISE = {"revise", "revised", "reject", "rejected", "fail", "failed"}
-_OBJECT = re.compile(r"\{[^{}]*\"verdict\"[^{}]*\}", re.S)
+_OBJECT = re.compile(r"\{[^{}]*\"verdict\"[^{}]*\}", re.DOTALL)
 
 
 @dataclass

@@ -146,7 +146,7 @@ class TestDaemonGate(unittest.TestCase):
 
     def test_an_accept_is_what_makes_it_done(self):
         root = _root()
-        res, notes = self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False, allow_metered=True,
+        _res, notes = self._run(root, Config(root=root, max_concurrency=1, weekly_guard_enabled=False, allow_metered=True,
                                             reviewer_enabled=True),
                                builder=lambda *a, **k: BuildResult(
                                    is_error=False, cost_usd=0.5,

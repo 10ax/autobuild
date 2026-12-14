@@ -7,7 +7,7 @@ ran the seat.
 """
 import unittest
 
-from autobuild.deploy import units_for_provider, unit_files
+from autobuild.deploy import unit_files, units_for_provider
 
 # Units that only made sense against the seat's weekly quota. Files are deleted; the names
 # remain so install.sh can retire stale units.
